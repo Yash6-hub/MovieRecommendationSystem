@@ -1,0 +1,19 @@
+from flask import Flask, request, jsonify
+from recommender import recommend
+
+app = Flask(__name__)
+
+@app.route('/')
+def home():
+    return "Movie Recommendation API is running. Use /recommend?title=MovieName"
+
+@app.route('/recommend', methods=['GET'])
+def get_recommendations():
+    title = request.args.get('title')
+    results = recommend(title)
+    if results == ["Movie not found"]:
+        return jsonify({"error": "Movie not found"}), 404
+    return jsonify({"recommendations": list(results)})
+
+if __name__ == '__main__':
+    app.run(debug=True)

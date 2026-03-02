@@ -1,0 +1,41 @@
+import pandas as pd
+import ast
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+movies = pd.read_csv("data/tmdb_5000_movies.csv")
+credits = pd.read_csv("data/tmdb_5000_credits.csv")
+
+movies = movies.merge(credits, left_on='id', right_on='movie_id')
+movies = movies[['id','title_x','overview','genres','keywords','cast','crew']]
+movies.rename(columns={'title_x':'title'}, inplace=True)
+
+def clean_data(x):
+    if isinstance(x, str):
+        return [i['name'] for i in ast.literal_eval(x)]
+    return []
+
+movies['genres'] = movies['genres'].apply(clean_data)
+movies['keywords'] = movies['keywords'].apply(clean_data)
+movies['cast'] = movies['cast'].apply(lambda x: [i['name'] for i in ast.literal_eval(x)][:3])
+movies['crew'] = movies['crew'].apply(lambda x: [i['name'] for i in ast.literal_eval(x) if i['job']=='Director'])
+
+movies['metadata'] = movies['overview'].fillna('') + " " + \
+                    movies['genres'].apply(lambda x: " ".join(x)) + " " + \
+                    movies['keywords'].apply(lambda x: " ".join(x)) + " " + \
+                    movies['cast'].apply(lambda x: " ".join(x)) + " " + \
+                    movies['crew'].apply(lambda x: " ".join(x))
+
+tfidf = TfidfVectorizer(stop_words='english')
+tfidf_matrix = tfidf.fit_transform(movies['metadata'])
+cosine_sim = cosine_similarity(tfidf_matrix, tfidf_matrix)
+
+def recommend(title, cosine_sim=cosine_sim):
+    if title not in movies['title'].values:
+        return ["Movie not found"]
+    idx = movies[movies['title'] == title].index[0]
+    sim_scores = list(enumerate(cosine_sim[idx]))
+    sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)
+    sim_scores = sim_scores[1:6]
+    movie_indices = [i[0] for i in sim_scores]
+    return movies['title'].iloc[movie_indices]
